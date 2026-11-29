@@ -2,6 +2,10 @@
 
 A browser-based English vocabulary snake game. The Python/Flask server saves completed runs in SQLite, preserves game history, and calculates the leaderboard from each player's combined score for the current day in Vietnam (UTC+7). The daily view rolls over automatically; saved history is retained.
 
+## Theo dõi
+
+Xem [báo cáo rà soát và sửa lỗi font](BAO_CAO_KIEM_TRA_FONT.md) để biết phạm vi kiểm tra và các thay đổi liên quan đến hiển thị tiếng Việt.
+
 ## Run locally
 
 ```powershell

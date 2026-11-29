@@ -7,8 +7,8 @@
   --mint: #c8efb2;
   --paper: #fffefa;
   --line: #e8e4ed;
-  --mono: "Silkscreen", "Courier New", monospace;
-  --pixel: "Silkscreen", "Courier New", monospace;
+  --mono: "Silkscreen", "Inter", "Courier New", monospace;
+  --pixel: "Silkscreen", "Inter", "Courier New", monospace;
   --sans: "Inter", sans-serif;
 }
 
@@ -728,6 +728,7 @@ body:not(.welcome-active) .tab-page:not(.active) { display: none; }
 .library-entry strong { color: #49345f; font-size: 14px; }
 .library-entry small { color: #745d7c; line-height: 1.4; }
 .library-pronunciation { color: #a05292; font: 10px var(--mono); }
+.mistake-badge { display: inline-block; margin-left: 6px; padding: 2px 5px; border: 1px solid #c94a5a; background: #ffe3e7; color: #9c2436; font: 8px var(--mono); vertical-align: middle; }
 .word-audio, .remove-word, .save-career-word { padding: 6px; border: 1px solid #765390; background: #f4dce9; color: #50376e; font: 8px var(--mono); }
 .remove-word:disabled, .save-career-word:disabled { opacity: .6; }
 .career-word-catalog { margin-top: 18px; padding: 12px; border: 2px dashed #b78bc0; background: #faeaf0; }
@@ -999,7 +1000,7 @@ body:not(.welcome-active) .tab-page:not(.active) { display: none; }
     .energy-display, .ticker-label, .game-info-chip, .run-summary span,
     .study-card-label, .hub-status-card span, .hub-avatar small
   ) {
-    font-family: "Silkscreen", "Courier New", monospace !important;
+    font-family: "Silkscreen", "Inter", "Courier New", monospace !important;
     line-height: 1.55;
   }
 
@@ -1042,7 +1043,7 @@ body:not(.welcome-active) .tab-page:not(.active) { display: none; }
   .welcome-titlebar,
   .welcome-status,
   .welcome-enter {
-    font-family: "Silkscreen", "Courier New", monospace;
+    font-family: "Silkscreen", "Inter", "Courier New", monospace;
     text-shadow: none;
   }
 
@@ -1084,7 +1085,7 @@ body:not(.welcome-active) .tab-page:not(.active) { display: none; }
     border-radius: 0;
     background: #ffc929;
     color: #302343;
-    font: 700 16px/1 "Silkscreen", "Courier New", monospace;
+    font: 700 16px/1 "Silkscreen", "Inter", "Courier New", monospace;
     box-shadow: 2px 2px 0 #34234f;
     cursor: pointer;
     touch-action: none;
@@ -1224,7 +1225,7 @@ body:not(.welcome-active) .tab-page:not(.active) { display: none; }
       background: #ffc929;
       color: #302343;
       box-shadow: 2px 2px 0 #34234f;
-      font: 700 18px/1 "Silkscreen", "Courier New", monospace;
+      font: 700 18px/1 "Silkscreen", "Inter", "Courier New", monospace;
       touch-action: none;
       user-select: none;
     }
