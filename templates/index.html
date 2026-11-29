@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=33) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=34) }}">
   </head>
   <body>
     <div class="sky sky-one"></div>
@@ -356,6 +356,6 @@
     <script>
       window.ENGLISH_ERA_INITIAL_TAB = {{ (initial_tab or "") | tojson }};
     </script>
-    <script src="{{ url_for('static', filename='game.js', v=25) }}" defer></script>
+    <script src="{{ url_for('static', filename='game.js', v=27) }}" defer></script>
   </body>
 </html>

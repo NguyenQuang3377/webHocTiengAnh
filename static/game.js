@@ -110,8 +110,8 @@
   const tutorialCtx = tutorialCanvas.getContext("2d");
   const dialogs = ["quiz-modal", "guide-modal", "revival-modal", "gameover-modal", "exchange-dialogue-modal", "recovery-modal"].reduce((result, id) => ({ ...result, [id]: document.getElementById(id) }), {});
   const state = {
-    snake: [], direction: { x: 1, y: 0 }, apple: null, traps: [], grave: null,
-    score: 0, apples: 0, elapsed: 0, duration: 90, bonus: 0, timer: null, trapTimer: null, revivalTimer: null, quizTimer: null,
+    snake: [], direction: { x: 1, y: 0 }, apple: null, traps: [], grave: null, snakeBeforeCrash: null, directionBeforeCrash: null,
+    score: 0, apples: 0, elapsed: 0, duration: 90, bonus: 0, timer: null, trapTimer: null, revivalTimer: null, quizTimer: null, countdownTimer: null,
     playing: false, paused: false, gameEnded: false, quizPending: false, usedRevival: false, movementStarted: false,
     skin: { color: "#71bd4d", label: "MINT" }, outfitSkin: null, previewSkin: null, previewCrown: false, dailyLeader: false, questionIndex: 0,
     audioEnabled: false, musicFiles: [], musicPlaylist: [], musicIndex: 0, musicElement: null,
@@ -241,20 +241,46 @@
     loadResults();
   }
 
-  function switchTab(id) {
+  function preparePlayWaitScreen() {
+    clearInterval(state.timer);
+    clearInterval(state.trapTimer);
+    clearInterval(state.quizTimer);
+    clearInterval(state.revivalTimer);
+    clearInterval(state.countdownTimer);
+    state.timer = null;
+    state.trapTimer = null;
+    state.quizTimer = null;
+    state.revivalTimer = null;
+    state.countdownTimer = null;
+    state.playing = false;
+    state.paused = false;
+    state.gameEnded = false;
+    state.movementStarted = false;
+    state.quizPending = false;
+    gameTabPaused = false;
+    document.body.classList.remove("game-running", "game-paused");
+    closeDialog(dialogs["gameover-modal"]);
+    $("#countdown-overlay").classList.add("hidden");
+    $("#overlay").classList.remove("hidden");
+    $("#pause-button").textContent = "Ⅱ";
+    $("#pause-button").disabled = true;
+    drawBoard();
+  }
+
+  function switchTab(id, options = {}) {
     const leavingGame = id !== "play-page" && $("#play-page").classList.contains("active");
-    if (leavingGame && state.playing && !state.paused) {
+    if (leavingGame && (state.playing || state.countdownTimer) && !state.paused) {
       state.paused = true;
       gameTabPaused = true;
+      clearInterval(state.countdownTimer);
+      state.countdownTimer = null;
+      $("#countdown-overlay").classList.add("hidden");
       document.body.classList.add("game-paused");
       $("#pause-button").textContent = "▶";
       drawBoard();
     }
-    if (id === "play-page" && (state.gameEnded || gameTabPaused)) {
-      gameTabPaused = false;
-      closeDialog(dialogs["gameover-modal"]);
-      resetRun(0);
-      return;
+    if (id === "play-page" && !options.startImmediately) {
+      preparePlayWaitScreen();
     }
     document.body.classList.toggle("play-active", id === "play-page");
     document.querySelectorAll(".tab-page").forEach((page) => page.classList.toggle("active", page.id === id));
@@ -338,6 +364,14 @@
       content.querySelector(".library-pronunciation").textContent = entry.pronunciation;
       const displayTopic = topicNames[entry.topic] || entry.topic;
       content.querySelector("small").textContent = `${entry.meaning} · ${displayTopic} · ${entry.level}`;
+      // Hiển thị badge "CẦN ÔN" cho từ trả lời sai/hết giờ
+      if (entry.fromMistake) {
+        const badge = document.createElement("span");
+        badge.className = "mistake-badge";
+        badge.textContent = "CẦN ÔN";
+        badge.title = "Từ này bạn đã trả lời sai hoặc hết giờ. Hãy ôn tập qua Flashcard.";
+        content.querySelector("strong").after(badge);
+      }
       const audio = document.createElement("button");
       audio.type = "button";
       audio.className = "word-audio";
@@ -420,6 +454,12 @@
       const text = document.createElement("span");
       text.textContent = `${word.word} ${word.pronunciation}`;
       label.append(checkbox, text);
+      if (word.fromMistake) {
+        const badge = document.createElement("span");
+        badge.className = "mistake-badge";
+        badge.textContent = "CẦN ÔN";
+        label.append(badge);
+      }
       list.append(label);
     });
     const selected = selectedReviewWords();
@@ -1198,7 +1238,13 @@
       if (!state.timer) state.timer = setInterval(gameSecond, 1000);
       state.trapTimer = setInterval(addTrap, 5000);
     } else {
-      if (next.x === -state.direction.x && next.y === -state.direction.y) return;
+      if (state.snake.length >= 2) {
+        const head = state.snake[0];
+        const neck = state.snake[1];
+        if (head.x + next.x === neck.x && head.y + next.y === neck.y) return;
+      } else if (next.x === -state.direction.x && next.y === -state.direction.y) {
+        return;
+      }
       state.direction = next;
     }
     tick();
@@ -1216,8 +1262,12 @@
       return;
     }
     state.snake.unshift(next);
-    if (!eating) state.snake.pop();
-    else handleApple();
+    if (!eating) {
+      state.snake.pop();
+    } else {
+      state.snake.pop(); // không tự dài khi ăn táo; chờ kết quả quiz
+      handleApple();
+    }
     drawBoard();
   }
 
@@ -1227,6 +1277,38 @@
     state.quizPending = true;
     showQuiz();
     updateHud();
+  }
+
+  // Tự động lưu từ trả lời sai/hết giờ vào thư viện để ôn tập qua flashcard
+  function autoSaveWrongWord(question) {
+    const targetWord = question.answers[question.correct];
+    const key = targetWord.toLocaleLowerCase();
+    state.studySelection.add(key);
+    const existing = state.wallet.library.find((item) => item.word.toLocaleLowerCase() === key);
+    if (existing) {
+      if (!existing.fromMistake) {
+        existing.fromMistake = true;
+        saveWallet();
+        renderLibrary();
+      }
+      renderReviewSelection();
+      return;
+    }
+    const pronunciation = vocabularyInfo[key]?.[0] || "/pronunciation not available/";
+    const meaning = vocabularyInfo[key]?.[1] || question.question;
+    state.wallet.library.push({
+      word: targetWord,
+      pronunciation,
+      meaning,
+      topic: topicNames[question.topic] || question.topic,
+      level: question.level,
+      context: question.question,
+      savedAt: new Date().toISOString(),
+      fromMistake: true,   // đánh dấu để phân biệt với từ tự lưu
+    });
+    saveWallet();
+    renderLibrary();
+    renderReviewSelection();
   }
 
   function showQuiz() {
@@ -1247,7 +1329,7 @@
     $("#quiz-timer-row").classList.remove("hidden");
     $("#answer-list").classList.remove("hidden");
     $("#quiz-hint").classList.remove("hidden");
-    $("#quiz-hint").textContent = "Bạn có 10 giây để trả lời. Hết giờ sẽ không được điểm.";
+    $("#quiz-hint").textContent = "Bạn có 10 giây để trả lời. Trả lời đúng rắn dài thêm 1 đốt và được điểm.";
     $("#quiz-timer").textContent = "00:10";
     $("#quiz-continue").classList.add("hidden");
     const list = $("#answer-list");
@@ -1262,36 +1344,31 @@
         if (!state.quizPending) return;
         clearInterval(state.quizTimer);
         state.quizTimer = null;
-        state.score += 5 + (state.apples - 1) * 3;
-        updateHud();
         list.querySelectorAll("button").forEach((option) => { option.disabled = true; });
         const isCorrect = index === question.correct;
         if (index === question.correct) {
           button.classList.add("correct");
-          const currentLength = state.snake.length;
-          const targetLength = Math.min(currentLength * 2, SIZE * SIZE - state.traps.length);
-          while (state.snake.length < targetLength) {
-            const tail = state.snake[state.snake.length - 1];
-            const previous = state.snake[state.snake.length - 2];
-            const dx = tail.x - previous.x;
-            const dy = tail.y - previous.y;
-            const directions = [{ x: dx, y: dy }, { x: -dy, y: dx }, { x: dy, y: -dx }, { x: -dx, y: -dy }];
-            const nextSegment = directions
-              .map((direction) => ({ x: tail.x + direction.x, y: tail.y + direction.y }))
-              .find((cell) => cell.x >= 0 && cell.x < SIZE && cell.y >= 0 && cell.y < SIZE && !occupied(cell.x, cell.y));
-            if (!nextSegment) break;
-            state.snake.push(nextSegment);
-          }
-          const doubled = state.snake.length >= currentLength * 2;
-          $("#quiz-hint").textContent = doubled
-            ? `Chính xác! Rắn đã dài gấp đôi, hiện có ${state.snake.length} đốt.`
-            : `Chính xác! Rắn đã dài thêm, hiện có ${state.snake.length} đốt; không đủ chỗ để dài gấp đôi.`;
+          // Trả lời đúng: cộng điểm và tăng rắn thêm 1 đốt
+          state.score += 5 + (state.apples - 1) * 3;
+          updateHud();
+          const tail = state.snake[state.snake.length - 1];
+          const previous = state.snake.length >= 2 ? state.snake[state.snake.length - 2] : tail;
+          const dx = tail.x - previous.x;
+          const dy = tail.y - previous.y;
+          const directions = [{ x: dx, y: dy }, { x: -dy, y: dx }, { x: dy, y: -dx }, { x: -dx, y: -dy }];
+          const nextSegment = directions
+            .map((direction) => ({ x: tail.x + direction.x, y: tail.y + direction.y }))
+            .find((cell) => cell.x >= 0 && cell.x < SIZE && cell.y >= 0 && cell.y < SIZE && !occupied(cell.x, cell.y));
+          if (nextSegment) state.snake.push(nextSegment);
+          $("#quiz-hint").textContent = `Chính xác! Rắn dài thêm 1 đốt, hiện có ${state.snake.length} đốt.`;
         } else {
+          // Trả lời sai: không cộng điểm, không tăng rắn, tự động lưu từ vào flashcard
           button.classList.add("incorrect");
           choices.forEach((choice, choiceIndex) => {
             if (choice.index === question.correct) list.children[choiceIndex].classList.add("correct");
           });
-          $("#quiz-hint").textContent = "Chưa chính xác. Rắn vẫn dài ra bình thường khi ăn táo.";
+          autoSaveWrongWord(question);
+          $("#quiz-hint").textContent = "Chưa chính xác. Từ này đã được lưu vào Flashcard để ôn tập.";
         }
         $("#quiz-question").classList.add("hidden");
         $("#quiz-timer-row").classList.add("hidden");
@@ -1326,7 +1403,9 @@
   function timeoutQuiz() {
     if (!state.quizPending) return;
     state.quizPending = false;
-    $("#quiz-hint").textContent = "Hết giờ! Rắn vẫn dài ra nhưng quả táo này không được tính điểm.";
+    // Hết giờ: tự động lưu từ vào flashcard để ôn tập
+    if (state.currentQuestion) autoSaveWrongWord(state.currentQuestion);
+    $("#quiz-hint").textContent = "Hết giờ! Rắn không dài thêm và quả táo này không được tính điểm.";
     closeDialog(dialogs["quiz-modal"]);
     updateHud();
     if (state.apple === null) {
@@ -1600,6 +1679,9 @@
   function handleCrash(spikeCell = null) {
     state.playing = false;
     state.grave = spikeCell;
+    // Lưu lại vị trí rắn ngay trước khi va chạm để hồi sinh tại đó
+    state.snakeBeforeCrash = state.snake.map((seg) => ({ ...seg }));
+    state.directionBeforeCrash = { ...state.direction };
     clearInterval(state.trapTimer);
     $("#pause-button").disabled = true;
     if (!state.usedRevival) {
@@ -1624,14 +1706,32 @@
         state.revivalTimer = null;
         closeDialog(dialogs["revival-modal"]);
         state.usedRevival = true;
-        state.snake = [{ x: 3, y: 4 }, { x: 2, y: 4 }];
-        state.direction = { x: 1, y: 0 };
-        state.traps = [];
+        // Hồi sinh tại vị trí rắn trước khi va chạm (giữ nguyên thân rắn và hướng)
+        if (state.snakeBeforeCrash && state.snakeBeforeCrash.length >= 2) {
+          state.snake = state.snakeBeforeCrash.map((seg) => ({ ...seg }));
+          state.direction = { ...state.directionBeforeCrash };
+        } else {
+          state.snake = [{ x: 3, y: 4 }, { x: 2, y: 4 }];
+          state.direction = { x: 1, y: 0 };
+        }
+        state.snakeBeforeCrash = null;
+        state.directionBeforeCrash = null;
+        // Chỉ xóa cái gai vừa đâm phải (nếu có), giữ nguyên các gai còn lại trên bản đồ
+        if (spikeCell) {
+          state.traps = state.traps.filter((trap) => !(trap.x === spikeCell.x && trap.y === spikeCell.y));
+        }
         state.grave = null;
+        state.paused = false;
+        state.quizPending = false;
         state.playing = true;
+        // Giữ movementStarted = true để không ghi đè đốt thứ 2 (snake[1]) khi bấm phím tiếp theo
+        state.movementStarted = true;
         document.body.classList.add("game-running");
         document.body.classList.remove("game-paused");
-        state.movementStarted = false;
+        // Đảm bảo timer và trapTimer hoạt động đúng, không bị nhân đôi interval
+        if (!state.timer) state.timer = setInterval(gameSecond, 1000);
+        clearInterval(state.trapTimer);
+        state.trapTimer = setInterval(addTrap, 5000);
         $("#pause-button").disabled = false;
         drawBoard();
       };
@@ -1642,7 +1742,10 @@
   }
 
   function gameSecond() {
+    // Dừng đếm khi đang tạm dừng, đang trả lời câu hỏi, hoặc đang modal hồi sinh
     if (state.paused) return;
+    if (state.quizPending) return;
+    if (!state.playing) return; // bao gồm cả lúc handleCrash mở revival-modal
     state.elapsed += 1;
     state.traps = state.traps.filter((trap) => trap.expiresAt > state.elapsed);
     updateHud();
@@ -1778,10 +1881,12 @@
     clearInterval(state.trapTimer);
     clearInterval(state.quizTimer);
     clearInterval(state.revivalTimer);
+    clearInterval(state.countdownTimer);
     state.timer = null;
     state.trapTimer = null;
     state.quizTimer = null;
     state.revivalTimer = null;
+    state.countdownTimer = null;
     state.score = 0;
     state.apples = 0;
     state.elapsed = 0;
@@ -1801,7 +1906,9 @@
     state.quizPending = false;
     state.usedRevival = false;
     state.questionIndex = 0;
-    switchTab("play-page");
+    state.snakeBeforeCrash = null;
+    state.directionBeforeCrash = null;
+    switchTab("play-page", { startImmediately: true });
     state.wallet.idleMs = 0;
     saveWallet();
     updateSkin();
@@ -1812,15 +1919,17 @@
   }
 
   function startCountdown() {
+    clearInterval(state.countdownTimer);
     const overlay = $("#countdown-overlay");
     const number = $("#countdown-number");
     overlay.classList.remove("hidden");
     let remaining = 3;
     number.textContent = String(remaining);
-    const interval = setInterval(() => {
+    state.countdownTimer = setInterval(() => {
       remaining -= 1;
       if (remaining === 0) {
-        clearInterval(interval);
+        clearInterval(state.countdownTimer);
+        state.countdownTimer = null;
         overlay.classList.add("hidden");
         startGame();
       } else number.textContent = String(remaining);
@@ -2384,7 +2493,7 @@
     hiddenRun = null;
     if (state.gameEnded || timedOutWhileHidden) {
       closeDialog(dialogs["gameover-modal"]);
-      resetRun(0);
+      if ($("#play-page").classList.contains("active")) preparePlayWaitScreen();
     }
   });
   $("#rank-content").append($("#leaderboard-panel"));
