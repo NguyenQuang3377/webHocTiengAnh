@@ -1,0 +1,97 @@
+ENGLISH ERA LEARNING FEATURES AND PRIVACY NOTES
+
+1. Learning through a game loop
+
+English Era uses a snake game as the central practice activity. A player steers toward apples and answers a vocabulary question after collecting one. That pairing creates a short cycle: move, encounter a word, retrieve or recognize a meaning, receive feedback, and continue. The activity is designed to make vocabulary practice approachable and repeatable rather than to replace a course, teacher, dictionary, or formal assessment.
+
+The app also provides a local word Library and Flashcards. These features allow a player to keep selected vocabulary and revisit it after the game. Timed writing and a speaking revival challenge add practice in other language skills. Coins, energy, outfits, and leaderboard standings give the experience game-like progression.
+
+When using the learning features, distinguish motivational scores from proficiency evidence. A quiz answer is a small game event. The writing score is generated from a local approximate rubric. A speaking revival check detects activity for the game mechanic; it does not grade fluency or pronunciation. None of these features produces an official examination result.
+
+2. Vocabulary prompts
+
+Vocabulary prompts are integrated into apple collection. Players have 10 seconds to select an answer. An answer earns points for that apple, with a starting award of 5 points and a documented increase of 3 points for each later apple in the sequence. A correct answer doubles the current snake length. If the player does not answer, the snake still grows through normal collection but that apple does not earn points.
+
+This is a deliberate balance between learning and game tension. The timer makes decisions immediate, but may be challenging for someone who is new to the vocabulary or using a small screen. Players can use the Library and flashcards to study saved words without the pressure of movement. The main score should not be used to compare language ability across people; it also reflects movement skill, response speed, game length, and play strategy.
+
+3. Saving a word
+
+Words can be saved from vocabulary interactions and from career-word content. A saved item can contain the word, topic, level, context or definition, and pronunciation metadata. The Library lets the player browse those entries, hear a pronunciation where browser speech is available, and remove items.
+
+The Library is browser-local. There is no backend vocabulary API or account-based word synchronization. The collection follows the browser profile and may not transfer to a second device. Clearing site data, using a private window, changing browsers, or reaching browser storage limits can affect local state. Players who need permanent study records should keep their own backup until the product provides an explicit export or account feature.
+
+Pronunciation uses browser capabilities and installed voices. Voice quality, language availability, and pronunciation can differ across operating systems. Speech synthesis is not a substitute for listening to a native speaker or checking a trusted pronunciation source.
+
+4. Flashcard sessions and milestone rewards
+
+Flashcards are created from the player’s saved words. The player selects which words to study, starts a shuffled session, reveals cards, and marks cards as known. This makes the review flow dependent on the Library: if no words have been saved, there may be no useful cards to study yet.
+
+The game records one-time mastery milestone rewards at 5, 10, 20, and 30 known words. The documented coin rewards are 5, 2, 5, and 7 respectively. The local profile stores these progression values. The rewards are intended to encourage continued review, not to measure durable recall. Marking a card as known is a self-report, and the application’s local storage is editable by the browser user.
+
+A practical study routine is to save words that were unfamiliar, use short card sessions, and revisit difficult words more than once. A player can supplement the game with example sentences, writing, listening, and conversation. Short sessions repeated over time are generally more useful than treating a single mastery click as proof that a word has been learned permanently.
+
+5. Writing recovery activity
+
+Energy represents a limit on starting repeated game rounds. The player begins at 5/5, energy decreases by one for every ten minutes that the page remains visible when the player is not actively playing, and a new round requires at least 2 energy. Recovery provides timed writing tasks: 180 words in 15 minutes or 250 words in 40 minutes. A topic is selected, and the response is automatically submitted when time expires.
+
+The writing evaluation is performed in the browser using a heuristic rubric. It considers features such as task completion or word count, coherence markers, vocabulary signals, and basic grammar or sentence patterns. This score is only an approximate IELTS-style practice estimate. It is not an official IELTS assessment, is not evaluated by an external AI service, and should not be represented as a certified band score.
+
+The documented recovery mapping awards 1 energy for scores of 5, 2 energy for scores of 7, and up to 5 energy for a score of 9 out of 10. The exercise can be useful as a prompt to practice organizing ideas under time limits, but learners should seek qualified feedback for detailed language correction.
+
+6. Speaking challenge and recordings
+
+One crash in a game run can be followed by a 30-second speaking challenge. Recording starts only after the player explicitly chooses to start it. The browser requests microphone access; the site monitors audio locally for activity and attempts to save the resulting clip to IndexedDB. Both detected voice activity and successful local persistence are required by the game flow for revival.
+
+This mechanism checks a game condition, not language quality. It does not assess grammar, vocabulary complexity, accent, intelligibility, or whether the spoken content is meaningful. It should never be described as an AI speaking test or as a formal score.
+
+Speaking clips are stored on the current device in browser IndexedDB and are displayed in the Info area by player name. The clips are not uploaded to the Flask score API. Records of attempts without detected speech may also be kept locally. A person using a shared device should consider who else has access to the same browser profile. Removing a recording through the interface or clearing the browser’s site data may affect local copies; this does not remove independent data in a separate backup that the user may have created.
+
+7. Local profile data
+
+The app remembers the validated display name and tutorial completion in local storage. It stores profile-specific game progress such as coins, energy, saved words, owned outfits, local results, and flashcard reward milestones in browser storage. The player’s display name is not an account login. Local progress is tied to the browser profile, not to a verified identity.
+
+Browser-local storage gives fast access and keeps much of the learning data off the server. It also has tradeoffs: it may be cleared, it can differ between browsers, it may be unavailable in private browsing, and it does not synchronize between devices. The app should not claim that local data is backed up in the cloud. Users who reset a browser, change devices, or clear storage can lose that local progress.
+
+The server stores score history separately in SQLite. Clearing local storage does not necessarily delete the submitted score records. Conversely, a Render restart or redeploy may lose server history because the current deployment writes SQLite under a temporary path, while local vocabulary can remain on the device. These separate lifecycles should be explained clearly.
+
+8. Data minimization and display names
+
+The score service needs a display name, score, apple count, and timestamps to provide the current leaderboard and recent history. It does not need a password or real-world identity. Names must be 8 to 65 alphanumeric characters. Since names appear on a public casual leaderboard and history is queried by name, players should choose a pseudonym and avoid personal or sensitive details.
+
+Names are not authenticated. Another player may use the same name, and the service does not verify who submitted a score. A name is a grouping label, not a private identifier or proof of ownership. Scores are constrained to nonnegative integers within configured upper bounds, but the server does not validate the gameplay that produced them. The leaderboard is casual rather than tamper-resistant.
+
+The visible score and history endpoints are designed around public play. If the product later needs private records, user-specific deletion, or restricted access, it will need authentication, authorization, a defined identity lifecycle, and a data policy. Renaming a field alone would not meet those requirements.
+
+9. Third-party and device capabilities
+
+The app may load fonts from Google Fonts. The game itself is served from the application, but external font availability affects visual presentation. Browser speech synthesis depends on installed voices. Audio playback depends on user interaction and device audio settings. MP3 tracks selected by the player remain local and are not uploaded. Microphone support depends on browser permissions, device hardware, and secure-context rules applied by browsers.
+
+The application does not show a video player; music functionality is preserved. Users may choose local MP3 files or use the optional synthesized chiptune. The selected files play in the browser and are switched in shuffled order every 30 seconds after the player starts moving. A browser may pause playback, require a user gesture, or behave differently when its tab is backgrounded.
+
+9. Accessibility and learner control
+
+Keyboard arrow keys and WASD provide game controls, and visible touch buttons are available for directional movement. Forms have labels and validation notes. Dialogs include close controls, and several controls provide ARIA labels or pressed-state attributes. The page uses responsive layout rules for smaller screens.
+
+Canvas gameplay has inherent accessibility limitations because the board is rendered graphically. The accessible name describes the board as a 10-by-10 snake game, but the full position of each sprite is not exposed as a semantic list of events. Players who cannot use the canvas comfortably can still use the text-heavy Library and writing features, although these do not provide full equivalence to the timed game. Motion, countdowns, and game sounds may also be tiring for some users.
+
+Learners should be able to leave dialogs without continuing an activity. The app provides close controls for its welcome and modal forms. Closing a form should not be interpreted as a failed learning result. Recovery timers and timed quizzes are game constraints; the broader vocabulary review can be done without those short timers.
+
+10. Privacy-aware use
+
+Use a display name that does not reveal a real name, email address, school ID, or other sensitive information. Do not speak private details into the optional recording challenge, especially when using a shared device. Review microphone permission in the browser and grant it only when choosing the speaking feature. Avoid selecting an audio file containing private material.
+
+On a shared computer, close the site when finished and use the browser’s appropriate profile or site-data controls if other users should not see local progress and recordings. Remember that removing browser data can also delete desired learning progress. The game currently has no account recovery or cloud backup feature to restore it.
+
+11. Responsible interpretation of scores
+
+Game score combines action and language interaction. Daily leaderboard ranking sums a player name’s submitted scores for the current Vietnam-time day. A higher score can reflect time spent, speed, game familiarity, and the number of submitted runs. It is not an English proficiency score.
+
+Writing feedback is a local estimate. Speaking revival is a minimal audio activity gate. Flashcard mastery is self-reported. Vocabulary answers are short multiple-choice events. Each feature can motivate practice, but none alone proves a learner’s level. For formal goals, use validated assessments and human or professionally designed feedback.
+
+12. Product principles for future changes
+
+Any feature that changes data collection should be evaluated by its effect on user expectations. Uploading recordings, creating accounts, sharing flashcard data across devices, or keeping durable writing submissions would be a significant change from the current local-first design. Such changes require explicit product decisions, transparent consent, retention and deletion policies, and secure storage.
+
+New learning features should explain what is saved, where it is saved, how long it remains available, and whether it is shared. Keep practice feedback clearly labeled as informal unless it is validated. Preserve the separation between public score data and private browser learning data unless users explicitly choose a new synchronization model.
+
+English Era works best as a low-pressure companion: play a short round, notice a word, save it, revisit it later, and use writing or speech prompts as optional practice. The data boundaries and learning limitations described here are part of making that experience understandable and trustworthy.

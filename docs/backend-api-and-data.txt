@@ -1,0 +1,125 @@
+ENGLISH ERA BACKEND API AND DATA GUIDE
+
+1. What the backend does
+
+English Era’s backend is a small Flask application implemented in `app.py`. It serves the main HTML document, provides crawler and health endpoints, stores completed game scores, and answers leaderboard and player-history queries. The browser handles the interactive game and most learning features. The backend does not currently implement user accounts, authentication, saved vocabulary, outfits, coins, energy, flashcard progress, or speaking-recording upload.
+
+This distinction is essential for both developers and operators. The web service has a narrow responsibility: provide the application shell and retain the leaderboard data that players submit. A player’s browser is responsible for a different set of records. A successful response from the score API therefore means a score history record was accepted; it does not mean every item of client progress was synchronized to a server.
+
+2. Application initialization
+
+At startup, the app determines its base directory and reads `SNAKE_DATABASE`. If that environment variable is absent, the SQLite database defaults to a file named `snake_game.db` beside the application source. The public site origin is read from `PUBLIC_BASE_URL`, with a default value used when it is not supplied. Trailing slashes are removed so generated sitemap and robots URLs are consistent.
+
+Flask is configured to serialize JSON without forcing non-ASCII characters into escape sequences, reload templates during local development, and cap incoming request bodies at 16 kilobytes. The body-size limit is a simple guard against unexpectedly large requests; the score endpoint only needs a compact JSON object.
+
+Database initialization creates the parent directory if needed, enables SQLite write-ahead logging, creates the score history table if it does not already exist, and creates an index used by date and score queries. The app invokes this initialization when the module loads, so the database is ready before the WSGI server begins accepting requests.
+
+3. Database connection handling
+
+The `connect_db` context manager opens a SQLite connection with a ten-second connection timeout, configures rows so columns can be accessed by name, and sets a ten-second busy timeout for database operations. When the block completes successfully, it commits. If an exception occurs, it rolls back and re-raises the exception. The `finally` block closes the connection in either case.
+
+This pattern keeps transaction boundaries near the code that uses the database. It also avoids silently returning a success response after a failed insert. SQLite is sufficient for the current single-service feature set, but a local file does not automatically work as shared state across several independent application hosts. Scaling to multiple hosts requires a shared database system or another durable, coordinated storage service.
+
+4. Route inventory
+
+The current routes are:
+
+GET `/`
+Renders the English Era template with the default initial tab.
+
+GET `/english-era`
+Renders the same template, also with the default initial tab.
+
+GET `/english-era/<tab>`
+Supports the fixed names `hub`, `play`, `results`, `rank`, `review`, `library`, `clothes`, and `info`. The accepted route value is converted into the corresponding page identifier passed to the template. An unrecognized value falls back to the default English Era page.
+
+GET `/robots.txt`
+Returns plain text that allows crawling and advertises the sitemap URL derived from `PUBLIC_BASE_URL`.
+
+GET `/sitemap.xml`
+Returns an XML sitemap containing the site root, `/english-era`, and the supported tab routes. Its origin is also taken from `PUBLIC_BASE_URL`.
+
+GET `/api/leaderboard`
+Returns the current day’s aggregate leaderboard as JSON.
+
+GET `/api/history`
+Accepts a `name` query parameter and returns the most recent records associated with that display name.
+
+POST `/api/scores`
+Accepts a JSON score submission and creates a history record if all fields pass validation.
+
+GET `/health`
+Returns a small JSON object with `ok` set to true. Render uses this path as its service health check.
+
+5. Score-history data model
+
+The database has a `game_history` table with these columns:
+
+- `id`: an automatically assigned integer primary key.
+- `display_name`: the submitted player name, stored as text and required.
+- `score`: a required integer constrained to be zero or greater.
+- `apples`: a required integer constrained to be zero or greater.
+- `played_at`: a required timestamp string representing the time of submission in UTC.
+- `play_date`: a required calendar date string representing the date used for the daily leaderboard in Vietnam time, UTC+7.
+
+An index named `idx_game_history_date_score` covers `play_date` and descending `score`. The leaderboard filters by one date and orders aggregate results. The index is not a substitute for query measurement if the application grows, but it aligns with the present access pattern.
+
+Each completed score is stored as a separate row. The leaderboard aggregates rows by display name, while the history endpoint returns individual rows. The server groups names case-insensitively for leaderboard aggregation. It chooses the display form using the minimum name under case-insensitive collation. A player can therefore have multiple independent runs contributing to one daily total.
+
+6. Leaderboard query behavior
+
+The endpoint calculates today’s date using a timezone object fixed at UTC+7. It groups all game history for that date by display name without case distinctions, then returns the combined score, number of games, and latest play timestamp. Results are ordered by combined score descending and then by latest game timestamp ascending, and are limited to ten rows.
+
+The daily cutoff is not based on the server’s local timezone or on the browser’s local clock. The persisted `played_at` value is produced from UTC time, while `play_date` is derived from that UTC instant after converting to UTC+7. This makes date assignment explicit and consistent across hosting regions.
+
+The endpoint returns a JSON array, including an empty array when no records exist for the current date. The browser can use that response to populate the Rank page, the Play page’s leaderboard panel, and the Hub ticker. If a network or server error occurs, those views may not refresh even though the user’s browser-local learning features remain available.
+
+7. History query and validation
+
+The history route reads the `name` parameter from the query string. It accepts a string that matches the pattern of 8 to 65 ASCII letters or digits. An invalid or missing name returns an HTTP 400 response with a short JSON error message. Valid input is passed as a parameter to the SQL query, not concatenated into SQL text.
+
+The query uses case-insensitive name matching, sorts records by `played_at` descending, and returns at most 20 rows. Each result contains the score, apple count, timestamp, and play date. This is intentionally a concise personal history response rather than an export of all records.
+
+Because there is no authentication, the endpoint’s name is a lookup key, not proof of identity. Anyone who knows a display name can request the public history associated with it. Developers should not treat the name field as a secret or place sensitive information in it.
+
+8. Score-submission contract
+
+The score route expects a JSON object with `name`, `score`, and `apples`. If the request body cannot be parsed as a JSON object, it returns an HTTP 400 response. The name is converted to text and validated against the same 8-to-65 alphanumeric rule used for history lookups.
+
+The server converts score and apple values to integers. A value that cannot be converted returns a validation error. Scores are limited to the inclusive range 0 through 1,000,000, and apple counts to 0 through 10,000. These bounds help prevent malformed values and unreasonable storage inputs. They do not prove that the browser played a game honestly.
+
+After validation, the app records the current UTC time and derives the corresponding UTC+7 play date. It inserts the row using SQL parameters. The response is JSON containing `saved: true` and the inserted `game_id`, with HTTP status 201. This identifier is a database row identifier; it is not a user account identifier or a signed receipt.
+
+Validation errors return HTTP 400 with a JSON object that includes an error message. Database exceptions are not converted into a fabricated success result: the transaction rolls back and the exception is allowed to propagate through Flask’s error handling. Operational logs should be examined when requests fail unexpectedly.
+
+9. Browser and API responsibilities
+
+The frontend validates the player name before starting and may maintain local summaries, but the backend repeats validation at the boundary. This is a core reliability principle: browser validation is useful feedback, but requests can be made without using the official interface.
+
+The client sends a score only when a game is complete. It uses the score endpoint for server history and the leaderboard endpoint for shared rankings. It calls the history endpoint with the player’s name for personal records. Vocabulary collections, coin balances, energy, clothing, tutorial completion, and flashcard milestones are kept in the current browser. Speaking recordings are held in IndexedDB and are not posted to these endpoints.
+
+Developers adding new features should explicitly decide which side owns a new record. If a feature must synchronize between devices, survive browser cleanup, or support account-based access, it needs a backend data model and API rather than a local-storage-only change. If it is intentionally local, the interface should avoid implying that it is backed up to the cloud.
+
+10. Security and integrity considerations
+
+Parameterized SQL statements prevent user-provided values from being interpreted as SQL syntax in the current queries. Input bounds constrain accepted values. The maximum body length limits oversized requests. These are useful baseline controls, but they do not make the application a secure competition platform.
+
+There is no sign-in, user identity verification, anti-cheat validation, per-user authorization, or rate-limiting system in the current backend. A public caller can attempt to submit a score using a display name and values within the accepted ranges. The application’s own client experience can be casual and friendly, but server records should be described as unverified. More rigorous score integrity would require a distinct design, such as authenticated users and server-authoritative game events, plus operational abuse controls.
+
+The history endpoint intentionally exposes a small set of public records by name. If that visibility is no longer acceptable, the product would need an identity and authorization design rather than a minor route tweak. Changes to personal data handling should include clear retention and deletion requirements.
+
+11. Testing and maintenance guidance
+
+For route changes, verify both success and failure cases. Test `/health`, the page routes, and both content and status code for invalid requests. For score submissions, check a normal JSON object, missing fields, invalid name formats, non-integer numbers, and values just outside each bound. Verify that accepted records appear in history and that the daily leaderboard groups case-insensitive variants as expected.
+
+Database tests should use a temporary database path rather than the development or production history file. Confirm transaction rollback when an insert fails and check that initialization can run more than once without duplicating tables or indexes. For timezone changes, test times immediately before and after the UTC+7 midnight boundary.
+
+Before changing the endpoint shapes, inspect `static/game.js` and keep its fetch parsing and display logic in sync. A response change may affect Hub, Play, Results, or Rank even when the API’s own tests pass. Document any changes to persistence boundaries and status codes.
+
+12. Operational constraints
+
+Render’s current service configuration points SQLite to `/tmp/snake_game.db` on a free plan. That location is not durable storage. A restart or redeploy may remove score history. The service can also take time to wake after inactivity. The health endpoint verifies that the application process can answer a lightweight request; it does not prove that every API operation or external resource is healthy.
+
+The server starts Waitress with a configured worker and connection limit. Those values describe the current single-host setup, not a measured capacity guarantee. For sustained higher load, observe request latency, SQLite lock behavior, CPU and memory use, error rates, and cold-start behavior. Move the database to persistent or managed storage before expecting a multi-host deployment.
+
+The backend is intentionally small and understandable. Its reliability depends on maintaining clear route contracts, conservative input validation, explicit storage ownership, and an honest description of what is and is not durable.

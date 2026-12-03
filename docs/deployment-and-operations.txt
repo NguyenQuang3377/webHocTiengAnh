@@ -1,0 +1,113 @@
+ENGLISH ERA DEPLOYMENT AND OPERATIONS GUIDE
+
+1. Overview
+
+English Era is a Python web application that uses Flask to render its interface and expose a small JSON API. Waitress serves the Flask application in the deployed process. The repository includes `requirements.txt` for dependencies and `render.yaml` for the Render Blueprint configuration. The application can also be run locally for development.
+
+Deployment has two distinct concerns:
+
+- Running the service: installing Python dependencies, starting Waitress, routing HTTP traffic, and checking service health.
+- Retaining data: ensuring the SQLite database file remains available when the process restarts or the service is redeployed.
+
+The current free Render configuration is suitable for trying the public experience, but it does not promise durable SQLite history. Operators should state that limitation plainly and choose persistent storage if score history must survive host lifecycle events.
+
+2. Repository and required files
+
+The application depends on `app.py`, `templates/index.html`, the files in `static/`, `requirements.txt`, and the Render configuration. The dependency list currently includes Flask 3.x and Waitress 3.x within compatible version ranges. The template loads the JavaScript and stylesheet as static assets with versioned query parameters.
+
+The `.gitignore` excludes local environments, caches, database files, secrets, and instance data. A deployment repository should include application source and configuration, not the developer’s local database or virtual environment. Environment secrets should be configured in the hosting dashboard or a secure deployment mechanism; do not commit them to source control.
+
+Before deployment, verify that the intended branch contains the current source, `render.yaml`, and dependency manifest. A configured domain alone does not demonstrate that a service has built successfully. The service must be linked to the correct repository and branch and must have a successful build and start.
+
+3. Local development setup
+
+Use a supported Python installation and a PowerShell terminal from the repository root. Create and activate a virtual environment, install the declared requirements, and run the application:
+
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    pip install -r requirements.txt
+    python app.py
+
+The app reads the `PORT` environment variable and defaults to port 5000. Open `http://localhost:5000` in a browser. The process binds to `0.0.0.0`, which is appropriate for the container or hosting environment; local access is still made through the loopback address in the browser.
+
+The default SQLite file is `snake_game.db` in the project directory. To use another file during development, set `SNAKE_DATABASE` before starting the process. This allows isolated development or test data without overwriting an existing local database. Use a disposable temporary path for automated tests.
+
+For local development, Flask template auto-reload is enabled. If a template or static file appears stale in the browser, refresh and check the versioned static asset query string. Restart the server when changing Python code or when an application initialization change needs a fresh process.
+
+4. Render Blueprint settings
+
+The repository’s `render.yaml` describes one web service named `english-era-webhoc3377`, using the Python runtime and the free plan. The build command installs requirements from `requirements.txt`. The start command runs `python app.py`. Render checks `/health` to determine whether the service is responding.
+
+The configuration sets `PYTHON_VERSION` to 3.13.4, defines `PUBLIC_BASE_URL` as the service’s expected public origin, and sets `SNAKE_DATABASE` to `/tmp/snake_game.db`. The app uses Render’s `PORT` value automatically through `os.environ`, so the service does not need a hard-coded production port.
+
+In Render, create a Blueprint from the repository and select the intended branch. Review the service name, runtime, commands, environment variables, and health check before creating or deploying the service. Check the build and deploy logs for dependency installation and process startup. A blank dashboard, an unassigned service, or a candidate URL that returns 404 is not a completed deployment.
+
+5. Environment variables
+
+`PORT` is supplied by the hosting platform. The application defaults it to 5000 for local runs.
+
+`SNAKE_DATABASE` selects the SQLite path. Locally it defaults to a file next to `app.py`; in the Render Blueprint it is set to `/tmp/snake_game.db`. The configured path has direct consequences for data retention.
+
+`PUBLIC_BASE_URL` is used to construct crawler-related canonical URLs in robots.txt and sitemap.xml. It should reflect the actual public origin. If using a custom domain, set this value to the final HTTPS origin after its DNS and TLS configuration is ready.
+
+`PYTHON_VERSION` in the Render file communicates the intended runtime version to the platform. Keep it aligned with application compatibility and the runtime supported by the host. A version bump should be deliberate and verified through a successful build and smoke test.
+
+Do not store secrets in these variables unless a future feature requires them. The current service does not need a credential to submit or retrieve public score data.
+
+6. Start command and web server
+
+When `app.py` is executed as the main module, it imports Waitress and calls `serve` with the Flask application. The host is `0.0.0.0`; the port is taken from `PORT`; the configuration sets 128 worker threads and a connection limit of 256. The actual capacity depends on host resources, request patterns, database behavior, and network conditions. These numbers are configuration values, not a measured service-level guarantee.
+
+Do not replace Waitress with Flask’s development server for public production traffic. The development server is intended for local work. If the deployment platform changes, preserve a standards-compliant WSGI entry point and ensure the new process command imports the same `app` object.
+
+7. Health checks and smoke tests
+
+After a deploy, first request `/health`. A successful response is JSON with `ok` set to true. Then check `/`, `/english-era`, and one tab route such as `/english-era/play`. Also check `/robots.txt` and `/sitemap.xml` to confirm that the configured public base URL is reflected correctly.
+
+Check `/api/leaderboard` when there are no scores and when there are valid scores. It should return JSON rather than an HTML error page. Test `/api/history` with an invalid short name and a valid format. If using a test submission against a live environment, recognize that the record becomes visible server data; prefer a staging or isolated test database where possible.
+
+Exercise the browser itself after server checks. Verify that static assets load, that the correct page appears, that a game can start, and that completing a run produces the expected score submission. Confirm that Results and Rank display server responses. Test browser-local features separately because they can still work even if score APIs fail.
+
+An HTTP 200 on `/health` only establishes that the process can answer that endpoint. It does not prove the database is persistent, that static assets are current, or that browser flows work. Likewise, a successful page render does not prove the score API can write.
+
+8. Common deployment problems
+
+If the service URL returns 404 on both the app page and `/health`, verify in the hosting dashboard that a service exists, that its domain is assigned to that service, and that the service was created from the intended repository and branch. A checked-in Blueprint is a configuration description; it does not by itself guarantee that the host has created or deployed a service.
+
+If the build fails while installing dependencies, inspect the build log, confirm the repository root is correct, and verify that `requirements.txt` is present and compatible with the selected Python runtime. Avoid guessing at a fix without reading the first meaningful build error.
+
+If the process exits, inspect the start log for an import error, missing module, invalid environment value, or port-binding problem. Confirm that the start command runs `python app.py` from the directory containing the application and dependency file.
+
+If the site starts but `/health` fails, check whether the deployed commit actually contains the route and whether the health path is configured exactly as `/health`. If pages load but styles or JavaScript appear old, check asset version parameters and browser caching.
+
+If the game works but leaderboard data is empty, the service may simply have no submissions for the current UTC+7 day. The daily board resets by date by design. If history disappears following a redeploy, check whether the configured database path is temporary and whether persistent storage was configured.
+
+9. Data durability and backups
+
+The Render Blueprint uses `/tmp/snake_game.db` on a free plan. Temporary storage can be discarded when the service restarts or is redeployed. This is an important limitation, not a bug in the date query or browser UI. The service may also sleep after periods of inactivity and require a short wake-up period.
+
+If leaderboard history matters, choose a persistence strategy before treating the service as a permanent record system. Options include a supported persistent disk for a single instance or a managed relational database for a more scalable deployment. Each choice needs configuration, migration, backup, restore, monitoring, and access-control decisions. A persistent local disk should not be assumed to provide safe shared writes across multiple service instances.
+
+Before migrating from the local SQLite schema, preserve the `game_history` fields and the UTC timestamp / UTC+7 play-date behavior. Verify uniqueness assumptions carefully: the current design does not require display names to be unique. A migration should preserve case-insensitive leaderboard grouping and the endpoint response shape.
+
+Backups should be tested by restoring them to a non-production environment. Merely creating a backup file is not proof that it can be restored. Define an appropriate retention period and handle deletion requests according to the product’s data policy.
+
+10. Custom domains, search, and crawler metadata
+
+The application provides `/robots.txt` and `/sitemap.xml`. Both use `PUBLIC_BASE_URL` to construct public URLs. For a custom domain, first configure the domain with the hosting provider, complete DNS records, and wait until HTTPS is available. Then set `PUBLIC_BASE_URL` to the canonical HTTPS origin and redeploy or restart as needed.
+
+The app cannot make a phrase such as “English Era” automatically resolve in every search engine simply by changing a URL. Search discovery depends on the public site being reachable, crawler access, valid metadata, external indexing, and time. The robots and sitemap endpoints provide useful signals but do not guarantee search ranking or a specific search suggestion.
+
+Verify that sitemap entries use the real public host after a domain change. Do not advertise a custom domain before it points to the service; otherwise crawlers and visitors may follow broken links.
+
+11. Operational monitoring
+
+Review host build logs after every deploy, and start logs when a process fails or restarts. Track health-check status, response latency, error frequency, resource use, and cold starts. Database errors and lock contention should be distinguished from browser network errors. A locally stored profile can make a page appear healthy even when the server endpoints are unreachable.
+
+Use `/health` for a lightweight availability check, not as the only operational signal. Add or use platform-level monitoring for build status and service restarts. Avoid logging player recordings or unnecessary personal text; the current server does not receive those recordings.
+
+12. Release checklist
+
+Before release, confirm the intended source branch and commit, dependency installation, correct runtime version, start command, service domain, environment variables, and health path. After release, check health, page rendering, static assets, all relevant API routes, and the main browser flow. Confirm whether the release changes data retention or browser-local formats. Keep a rollback path available if the app no longer starts.
+
+The deployment is successful only when the running service responds on its assigned public URL and its intended user flows work. A configuration file in Git is necessary for repeatable deployment, but it is not evidence that the remote service has completed a valid deploy.

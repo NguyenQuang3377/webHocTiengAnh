@@ -180,14 +180,17 @@
   $("#guide-name").value = savedPlayerName;
 
   function saveWallet() {
+    let saved = false;
     try {
       localStorage.setItem(`englishEraProgress:v1:${activeProfileKey}`, JSON.stringify(state.wallet));
       localStorage.setItem("englishEraProfile:v1", activeProfileKey);
+      saved = true;
     } catch (error) {
       console.error("Không thể lưu tiến trình English Era.", error);
       storageErrorMessage = "Không thể lưu tiến trình trong trình duyệt này.";
     }
     updateWalletUI();
+    return saved;
   }
 
   function savePlayerName(name) {
@@ -324,7 +327,10 @@
     const pronunciation = extra.pronunciation || vocabularyInfo[key]?.[0] || "/pronunciation not available/";
     const meaning = extra.meaning || vocabularyInfo[key]?.[1] || "Xem lại gợi ý trong câu đố bên dưới.";
     state.wallet.library.push({ word, pronunciation, meaning, topic: topicNames[topic] || topic, level, context, savedAt: new Date().toISOString() });
-    saveWallet();
+    if (!saveWallet()) {
+      state.wallet.library.pop();
+      return false;
+    }
     renderLibrary();
     renderReviewSelection();
     $("#save-quiz-word").textContent = "✓ ĐÃ THÊM VÀO THƯ VIỆN";
@@ -1346,6 +1352,10 @@
         state.quizTimer = null;
         list.querySelectorAll("button").forEach((option) => { option.disabled = true; });
         const isCorrect = index === question.correct;
+        if (isCorrect) {
+          state.score += 5 + (state.apples - 1) * 3;
+        }
+        updateHud();
         if (index === question.correct) {
           button.classList.add("correct");
           // Trả lời đúng: cộng điểm và tăng rắn thêm 1 đốt

@@ -1,0 +1,99 @@
+ENGLISH ERA SYSTEM ARCHITECTURE
+
+1. Scope and architectural overview
+
+English Era is a single-page browser application served by a small Python web service. Its experience combines an HTML interface, CSS presentation, and JavaScript game logic with a Flask backend. The backend serves the page and a small set of HTTP endpoints. It also persists submitted scores and apple counts in SQLite. Most interactive learning state is intentionally maintained in the browser rather than synchronized through a user account.
+
+At a high level, the architecture has four cooperating areas:
+
+1. The browser document defines the welcome screen, navigation tabs, game board, content panels, and dialogs.
+2. The browser JavaScript controls navigation, gameplay, vocabulary interactions, audio, browser-local profile data, and network calls.
+3. Flask renders the HTML template and exposes routes for scores, history, leaderboard, health, robots, and sitemap.
+4. SQLite stores only server-submitted game history and provides data for the daily leaderboard and personal history.
+
+Render hosts the application using the repository’s Blueprint configuration. The application starts with Waitress, which serves Flask through a production-oriented WSGI server rather than Flask’s development server.
+
+2. Request and rendering path
+
+The browser requests `/` or `/english-era`. Flask renders `templates/index.html` and injects the configured public base URL for metadata-related endpoints. The template references the stylesheet and JavaScript using versioned query parameters, currently `style.css?v=33` and `game.js?v=25`. Those query parameters are cache-busting values: after an asset change, a newer version helps browsers request the changed file rather than reusing a stale cached response.
+
+The application also supports `/english-era/<tab>` for a fixed set of tab names: Hub, Play, Results, Rank, Flashcards (called `review` in the route), Library, Clothes, and Info. A valid tab causes the template to receive an initial tab identifier. An unknown tab falls back to the ordinary English Era page rather than returning a separate not-found page.
+
+Once rendered, the page behaves as a client-side tabbed interface. The browser does not fetch a separate HTML page for each primary tab. JavaScript activates and deactivates the relevant sections, updates navigation state, and synchronizes the current tab with the URL hash. This keeps transitions fast and preserves a unified experience. API calls remain separate HTTP requests for data that the backend owns.
+
+3. Frontend responsibilities
+
+`static/game.js` is the central behavior module. It initializes application state and DOM references, restores stored profile data, binds click and keyboard handlers, draws the snake board, and updates UI elements. It includes game timing, input direction, collision checks, apple handling, quiz prompts, scoring, hazards, pause and restart behavior, and final score submission.
+
+The board is an HTML canvas with dimensions declared in the template. The logical playfield is 10 by 10 cells. JavaScript draws cells and custom pixel-style assets such as the snake, apples, crowns, outfits, and hazards. Canvas drawing makes the board self-contained: the game does not require a separate image file for each sprite. The rest of the interface is ordinary HTML and CSS, so forms, navigation buttons, modal dialogs, labels, and status text remain document elements.
+
+Frontend state includes transient round data, selected profile, local wallet and progress, current quiz and study state, active recording session, and audio state. The JavaScript separates display updates from persistent records by reading saved values at initialization and writing selected changes back to browser storage. Local storage is used for text and structured JSON values, while IndexedDB is used for speaking audio records.
+
+The frontend owns only those behaviors that can be meaningfully performed on the client. It validates the display name for usability, calculates and displays the game experience, and keeps personal learning collections locally. The server independently validates score submissions and name values. Client validation improves feedback but is not a trust boundary.
+
+4. Backend responsibilities and route boundaries
+
+`app.py` creates the Flask app, resolves the SQLite database path from `SNAKE_DATABASE`, initializes database tables and indexes, and defines routes. The home routes render the same template with different initial tab values. The health endpoint returns a small JSON status. The robots and sitemap endpoints provide crawler-oriented text and XML responses based on `PUBLIC_BASE_URL`.
+
+The data API has a deliberately narrow scope:
+
+- `GET /api/leaderboard` returns up to ten display names with their combined score, game count, and latest play timestamp for the current date in Vietnam time.
+- `GET /api/history?name=...` validates a display name and returns up to twenty most recent records for that name.
+- `POST /api/scores` validates a JSON payload, inserts a completed run, and returns a saved flag and database identifier.
+
+The backend does not serve the browser’s locally stored vocabulary, wallet, clothing inventory, flashcard mastery, or speaking clips. Those features are not represented in the SQLite schema. This distinction is important when reasoning about durability, account behavior, data export, privacy, and cross-device synchronization.
+
+5. Data ownership and persistence
+
+The SQLite database contains a `game_history` table. Each row has an integer identifier, display name, nonnegative score, nonnegative apple count, UTC timestamp string, and a play date string calculated in the daily leaderboard timezone. An index over play date and descending score supports date-specific leaderboard access.
+
+SQLite connections set a busy timeout. The application enables write-ahead logging during initialization and uses a context manager that commits successful work, rolls back exceptions, and closes the connection. Those safeguards make the storage layer clearer and more robust for a small single-service deployment. They do not turn SQLite into a multi-host database or provide guaranteed persistence on ephemeral hosting.
+
+Browser local storage holds profile-specific progress, display name, tutorial completion, and other player-facing state. The local browser profile acts as the boundary for that data. It is not an authenticated user account. IndexedDB stores audio data that can exceed the comfortable size or shape of local storage values. The application reads recordings for display on the Info page and records them by local profile.
+
+There are therefore two independent sources of history:
+
+- Server history: completed scores and apple counts, queried through API endpoints.
+- Browser history and learning state: local run summaries and player progression, including vocabulary and recordings.
+
+The information may overlap in concept without having the same availability or retention. A successful score API submission does not synchronize the local wallet, and a locally saved word does not create a server-side vocabulary record.
+
+6. Learning and game modules
+
+The experience is divided into loosely coupled interface areas. Hub is a navigation and progress overview. Play owns the real-time canvas and game controls. Results uses server history and local summaries. Rank presents the daily leaderboard. Flashcards and Library operate on locally saved vocabulary. Clothes manages local outfit ownership and selection. Info includes supporting content and access to saved speaking recordings.
+
+Vocabulary quiz logic connects the arcade loop to language learning. An apple opens a timed question. A correct answer changes the game score and snake size according to the game rules. The player can save a word for subsequent study. The word record can store a definition or context and pronunciation metadata.
+
+The writing recovery flow is local. It provides timed prompts and uses a deterministic heuristic rubric based on observable text features. Its score is an approximate practice estimate, not a standardized examination score and not output from an external AI service. Speaking revival uses browser capture APIs and local voice-activity analysis. The recording is persisted locally only after the user deliberately starts the flow.
+
+Audio also remains a browser concern. Users may select local MP3 tracks, and playback begins after a gesture to comply with common browser autoplay restrictions. The synthesized chiptune option and browser speech synthesis support are additional client-side capabilities. The YouTube video interface was removed from the visible application while music playback remains.
+
+7. Navigation and game lifecycle
+
+Tab navigation is deliberately coordinated with the game lifecycle. Switching tabs should not leave a finished round frozen in a misleading state. A round that has ended or has been left should be reset appropriately before a later play session. Browser visibility changes are also relevant because a player can move to another tab without changing the app’s own navigation. The JavaScript handles visibility transitions so game behavior is predictable when the page is backgrounded and revisited.
+
+The app can use URL hashes to support restoring a selected tab on refresh. Server paths also support selected tab routes. These mechanisms serve complementary purposes: server routes provide a stable entry point, while in-page navigation avoids full-page loads.
+
+8. Responsive interface and semantics
+
+`static/style.css` styles the shared visual system, game board, content panels, dialogs, mobile navigation, and responsive layouts. The design uses a pixel-inspired game frame and broader card-based layout. Media queries adjust layout at narrower widths and short viewports. Touch controls supplement keyboard controls for phones and tablets.
+
+The HTML template includes labels, button names, dialog roles, ARIA labels, and status containers for important controls. Modal-style forms have close controls. These semantic cues help assistive technologies identify many interface elements, although canvas gameplay itself remains a visual surface and may need additional keyboard and textual support to be fully accessible.
+
+The font stylesheet is loaded from Google Fonts in the HTML template. If that external resource is unavailable, the page can fall back to browser/system fonts as styled. The game’s essential gameplay and backend APIs are served by the application itself; third-party fonts are a visual enhancement.
+
+9. Deployment architecture
+
+`render.yaml` defines a Render web service using the Python runtime and free plan, installs `requirements.txt`, runs `python app.py`, and checks `/health`. The application reads the hosting-provided port and binds Waitress on `0.0.0.0`. It also reads `SNAKE_DATABASE` and `PUBLIC_BASE_URL` from environment variables.
+
+The present Render configuration stores its database under `/tmp`. That is a temporary filesystem location, so SQLite data can be lost when the service restarts or is redeployed. If durable leaderboard history becomes a requirement, the architecture should switch to persistent storage or an external managed relational database and define a backup and migration strategy.
+
+10. Architectural limits and evolution
+
+The application is intentionally compact: a single Flask module, one main JavaScript file, one stylesheet, one template, and SQLite. That makes local development and deployment straightforward. It also means the frontend behavior module has many responsibilities. As features grow, developers may choose to separate the game engine, storage adapters, vocabulary data, audio utilities, and UI navigation into modules. Such a refactor should preserve the current route contract, game rules, local-only privacy boundary, and cache-version behavior.
+
+The current display-name system is not authentication. Score validation bounds the incoming values and prevents malformed requests, but the API cannot prove that a score reflects honest play. A competitive product would need an identity model, server-authoritative gameplay or other integrity controls, abuse monitoring, and a data-retention policy.
+
+Cross-device synchronization would likewise require an account or another explicit identity design, a server schema for profile progress, and policies for conflicts, deletion, and data access. Moving local speaking recordings to a server would materially change privacy and storage expectations and should not be done implicitly.
+
+The architecture’s most important rule is to keep ownership explicit: the browser owns personal learning state and recordings; the service owns submitted score history and the daily leaderboard; deployment configuration determines how durable server records actually are. Maintaining that separation keeps user expectations aligned with actual behavior.

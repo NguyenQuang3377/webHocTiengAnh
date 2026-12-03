@@ -1,0 +1,93 @@
+ENGLISH ERA PLAYER GUIDE
+
+Purpose of this guide
+
+English Era is a browser-based English-learning game presented through a pixel-art snake adventure. Its interface also uses the name Word Snake in several places. The central activity is to guide a snake around a compact board, collect apples, respond to vocabulary prompts, and build a score. The surrounding pages help players review saved words, track their own results, customize the snake, and practice writing or speaking. The site does not require an account or password. A display name is used to associate a run with public leaderboard and server-side history records.
+
+This guide explains the main screens and the current game rules. It is not a promise that every browser or device supports every optional feature. Audio, microphone, and local browser storage depend on the capabilities and permissions of the browser being used.
+
+1. Start at the welcome screen
+
+When the site opens, the welcome screen introduces English Era and offers a way to enter the game. A close control is available on the welcome screen. After entering, the Hub is the central navigation page. The top navigation includes Hub, Play, Results, Rank, Flashcards, Library, Clothes, and Info. The Hub also offers shortcut buttons for starting a game, reviewing vocabulary, and visiting the clothes shop.
+
+The Hub summarizes the player’s local progress and displays a ticker and leaderboard content loaded from the server. It is a convenient place to choose the next activity rather than a separate game mode. When the application is entered through a route for a specific tab, the server can render that tab as the initial view. Ordinary navigation between the app’s tabs is handled in the page itself.
+
+2. Set a player name
+
+The Play page asks for a display name. Names must contain 8 to 65 characters and may use only English letters A to Z and digits 0 to 9. Spaces and punctuation are not allowed. The page shows a note next to the field, and the server applies the same basic rule when it receives score or history requests.
+
+The name is not an account credential. There is no password, identity verification, or ownership claim attached to it. A different person can choose the same name, and a name does not prevent someone from submitting an untrusted score. Use a name that you are comfortable seeing on a casual public leaderboard; do not enter sensitive personal information.
+
+After a name is accepted, the browser remembers it locally for convenience. This avoids typing it for each new round in the same browser profile. Clearing browser data, using private browsing, switching browsers, or changing devices can remove or bypass that local memory. The name is not synchronized to another device.
+
+3. Configure and begin a round
+
+Choose a game length from the available options: 60, 90, 120, 150, or 180 seconds. The game uses a 10 by 10 logical board. The visual board is drawn in a canvas; its display size can adapt to the page, while the logical cell structure remains fixed. A short countdown is shown before play begins. The timer starts with the snake’s first move, not merely when the start button is pressed.
+
+Use the keyboard arrow keys or W, A, S, and D to change direction. The on-screen directional buttons provide an alternative for touch devices. The game includes a pause control when a round is active. The game’s controls should be used while the Play page is active; switching away from a live round can cause the game to be reset when returning, rather than leaving a completed board frozen.
+
+The score, number of apples, remaining time, and selected snake skin are shown in the game HUD. The board is designed to be small and direct: move, find apples, avoid collisions and hazards, and use each vocabulary prompt as an opportunity to practice.
+
+4. Collect apples and answer vocabulary questions
+
+An apple triggers a vocabulary prompt. The player has 10 seconds to answer. An answer earns points for that apple; the first answered apple is worth 5 points, with the award increasing by 3 points for each later apple in the sequence. An unanswered prompt does not award points for that apple, but the snake still grows through normal apple collection. A correct vocabulary answer doubles the current snake length, so accuracy can change the difficulty of later movement as well as the score.
+
+The exact vocabulary items can vary. The educational intention is to connect a short game event with retrieval practice: the learner sees a word and possible answers, chooses one under a small time limit, and can save new vocabulary for later study. Treat the speed element as a game mechanic rather than a high-stakes language exam. If a prompt is missed, use the Library and Flashcards pages to revisit saved words instead of treating one mistake as a final assessment.
+
+5. Understand hazards and revival
+
+Spikes appear periodically during a round: the documented rules specify that new spikes appear every five seconds and expire after ten seconds. The player should steer around them, as well as avoid the ordinary collision conditions of a snake game. A crash leaves a gravestone marker.
+
+One crash in a run may be followed by a revival opportunity. Revival requires a 30-second speaking challenge. The player explicitly starts recording; the site does not silently record in the background. A local voice-activity check and a successful save of the resulting recording in browser IndexedDB are required for revival. The voice-activity check is a simple game requirement, not an evaluation of accent, grammar, or speaking quality. If the browser denies microphone access, the recording cannot proceed normally.
+
+Speaking clips are kept in the current browser and are listed in the Info page by player name. The recordings are not uploaded to the score server. Attempts without detected speech may also be retained locally as records of attempts. Be mindful that anyone with access to the same browser profile may be able to access local application state or recordings through the site.
+
+6. Finish a round and read results
+
+When the timer ends or the game ends through a collision, the round is finished and the score is submitted to the Flask service. The server stores completed score and apple totals in SQLite and returns a saved indication with a game identifier. Results shows personal run history fetched by display name. The server’s history endpoint returns up to 20 recent records for that name.
+
+The Results page and Rank page serve different purposes. Results is a player-specific history view. Rank and the leaderboard focus on the daily aggregate for all submitted games associated with each display name. The daily leaderboard uses Vietnam time (UTC+7) to decide which date a run belongs to. It combines scores across multiple runs for a name rather than selecting only that name’s best single run. Names are grouped without case sensitivity. A daily leader can receive the gold color in-game, according to the game notes.
+
+Because names are not authenticated, history and leaderboard entries are casual records, not secure identity or competition results. A player should not rely on the leaderboard as a tamper-resistant tournament system.
+
+7. Use Hub, Rank, and Results
+
+The Hub provides shortcuts and progress context. The Rank page presents leaderboard information, and the Play page also includes leaderboard-related content and a daily-winner panel. The top-five ticker refreshes with daily leaderboard data. Network problems can delay or prevent these server-backed areas from loading, even when local game screens still work.
+
+The Results page may initially show a prompt to enter a name in Play if it does not yet know which name’s history to request. Since a name is stored in browser local storage after it has been validated, the page can typically request history without repeating the name entry for each run. Remember that this behavior depends on the same browser storage remaining available.
+
+8. Save words and study with Flashcards
+
+Vocabulary can be saved to the local Library from game prompts and from career-word content. Saved entries can include the word, topic, level, context or meaning, and pronunciation information. The Library lets the player review saved entries, hear a pronunciation using browser speech where available, and remove entries.
+
+Flashcards lets the player select saved words and begin a shuffled study session. A card can be revealed and marked as known. The app records milestone rewards for reaching 5, 10, 20, and 30 mastered words: the documented coin awards are respectively 5, 2, 5, and 7. These milestones are intended as small incentives. They are local to the browser’s saved profile, and should not be interpreted as a cloud account or an independently verified learning record.
+
+Pronunciation depends on browser speech support and installed voices. The welcome and rule-guide speech is intended to use a Vietnamese browser voice. If a Vietnamese voice is unavailable, the game explains the limitation rather than substituting an English voice for that Vietnamese narration. Vocabulary pronunciation and the optional comprehension dialogue are in English.
+
+9. Coins, energy, recovery, and clothing
+
+The player begins with an energy allowance of 5 out of 5. Energy decreases by one for every ten minutes that the page is visible while the player is not actively playing. Starting a new round requires at least 2 energy. The exact local state is saved in browser storage, so this system is not shared between devices.
+
+The Recovery control offers timed writing activities. One option asks for 180 words in 15 minutes; the other asks for 250 words in 40 minutes. A topic is selected, and submission happens automatically when the timer expires. The local IELTS-style score is only an approximate practice rubric. It is not an official IELTS assessment and is not an external AI evaluation. According to the game notes, scores of 5, 7, and 9 out of 10 restore 1, 2, or up to 5 energy respectively.
+
+Completing a run grants coins equal to the ceiling of one quarter of the score. The default mint outfit is free. Each profession outfit costs 100 coins. Players can preview and select available outfits in Clothes. The daily leaderboard leader receives a gold color while playing, as a separate celebratory presentation.
+
+10. Music and browser permissions
+
+The welcome screen offers a sound toggle and the ability to choose MP3 files from the player’s device. Selected tracks play locally in the browser, begin on the first snake move, and switch in shuffled order every 30 seconds. The selected music files are not uploaded to the server. If no personal tracks are selected, the optional synthesized chiptune remains available. The visible video player has been removed; keeping music does not require presenting video controls.
+
+Browsers generally restrict audio until a user gesture, which is why audio begins in connection with starting play. Microphone recording is an optional game feature and requires an explicit user action plus browser permission. If the device or browser does not support a requested capability, the corresponding feature may be unavailable.
+
+11. Personal data and practical limits
+
+The app does not require login. Local browser storage holds the validated display name, player profile progress, coins, energy, saved words, outfits, results, tutorial state, and reward milestones. IndexedDB stores speaking recordings in that browser. Server-side SQLite holds submitted game history and supplies leaderboard and history responses. These are separate storage locations: clearing local site data does not necessarily remove server records, and a server redeploy does not necessarily clear browser-local words or recordings.
+
+The current Render configuration writes the SQLite database under a temporary path on a free service. Temporary files on a free host may be lost after a restart or redeploy. A player should not treat server history as a permanent archive. Optional browser features can also be affected by storage limits, private browsing, and browser cleanup settings.
+
+12. Quick troubleshooting
+
+If a page appears to be on the wrong tab after refresh, use the site’s navigation and check the URL. The server has routes for Hub, Play, Results, Rank, Flashcards, Library, Clothes, and Info. If leaderboard content does not appear, refresh after checking the network connection; the leaderboard is server-backed and may be temporarily unavailable.
+
+If the name is rejected, use only letters and numbers and make it at least 8 characters long. If music does not begin, use the sound control and begin a round with a user gesture. If speaking revival fails, check microphone permission, speak clearly enough for the basic voice-activity check, and confirm the browser can save local data. If local progress is missing, verify that the same browser profile is being used and that site storage has not been cleared.
+
+The best way to use English Era is to play short rounds, notice unfamiliar words, save useful vocabulary, and revisit it with Flashcards. The game creates repeated opportunities to recall vocabulary, while its scores and rewards provide motivation rather than formal proof of language proficiency.
